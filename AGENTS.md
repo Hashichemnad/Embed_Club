@@ -103,6 +103,12 @@ them to update it first.
 - `pnpm verify:full` must pass before merging to `main` (adds prod build + e2e).
 - `main` auto-deploys and **runs DB migrations against production**. Never push
   to `main` without the branch being explicitly approved by a maintainer.
+- **Two-repo release flow**: `Embed-Club/embedclub` is the public club repo for
+  cloning and development; `Hashichemnad/Embed_Club` is the production repo
+  that deploys the live site. If a workspace was cloned from
+  `Embed-Club/embedclub`, check `git remote -v` before syncing or releasing -
+  production changes must go to `Hashichemnad/Embed_Club` via a pull request,
+  never by bypassing review.
 - Never add `ignoreBuildErrors`, `ignoreDuringBuilds`, `as any`, `@ts-ignore`,
   or biome suppressions without a written reason in the comment.
 - **Never hardcode `.env` variable values into source** - not as a "default",
@@ -137,3 +143,13 @@ them to update it first.
 Prefer the smallest change that fits the existing system. If a change would
 touch the design tokens, fonts, shell layout, or delete a signature element -
 stop and ask a maintainer.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

@@ -39,7 +39,7 @@ export interface DispatchResult {
  * at different times. A batch is matched on one question's answer; the first
  * matching batch wins, and anyone matched by none falls back to `sendAt`.
  */
-function dueAt(certificate: Certificate, submission: FormSubmission): Date | null {
+export function dueAt(certificate: Certificate, submission: FormSubmission): Date | null {
   if (certificate.delivery !== 'scheduled') return new Date(0)
 
   const answers = (submission.answersByLabel ?? {}) as Record<string, unknown>
@@ -67,6 +67,7 @@ function dueAt(certificate: Certificate, submission: FormSubmission): Date | nul
 export async function dispatchCertificate(
   certificateId: number,
   limit = 200,
+  onlySubmissionId?: number,
 ): Promise<DispatchResult> {
   const result: DispatchResult = { attempted: 0, sent: 0, failed: 0, skipped: [] }
 
@@ -98,6 +99,7 @@ export async function dispatchCertificate(
       and: [
         { form: { in: await coveredFormIds(payload, formId) } },
         { certificateStatus: { equals: 'pending' } },
+        ...(onlySubmissionId === undefined ? [] : [{ id: { equals: onlySubmissionId } }]),
       ],
     },
     limit,
@@ -187,14 +189,18 @@ export async function dispatchCertificate(
   return result
 }
 
-/** Run the certificate covering one form, if there is one - the after-submit path. */
-export async function dispatchCertificatesForForm(form: {
-  id: number
-  sectionOf?: unknown
-}): Promise<DispatchResult | null> {
+/**
+ * Run the certificate covering one form, if there is one - the after-submit
+ * path. Passing the submission id keeps an immediate send to the person who
+ * just replied; without it every pending response would be emailed at once.
+ */
+export async function dispatchCertificatesForForm(
+  form: { id: number; sectionOf?: unknown },
+  onlySubmissionId?: number,
+): Promise<DispatchResult | null> {
   const payload = await getPayload({ config })
   const certificate = await certificateForForm(payload, form)
-  return certificate ? dispatchCertificate(certificate.id) : null
+  return certificate ? dispatchCertificate(certificate.id, 200, onlySubmissionId) : null
 }
 
 /** Every switched-on certificate. Due-checking happens per recipient inside. */

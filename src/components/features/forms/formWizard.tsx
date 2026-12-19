@@ -13,12 +13,14 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import { Separator } from '@/components/ui/separator'
 import {
   type FormAnswer,
   type FormAnswers,
   answerError,
   isDisplayOnly,
   nextStep,
+  visitedSteps,
 } from '@/lib/formAnswers'
 import { USN_FORMAT_HINT, isValidUsn } from '@/lib/usn'
 import { cn } from '@/lib/utils'
@@ -84,6 +86,12 @@ export function FormWizard({ form, consentNotice, title, above }: FormWizardProp
   const busyUploading = uploading.size > 0
   const hasRequired = steps.some((s) => (s.fields ?? []).some((f) => f.required))
   const headerTitle = title ?? form.title
+
+  // Progress follows the route the answers actually take. A branch that skips
+  // two pages should not leave the counter claiming there are three left.
+  const route = visitedSteps(steps, answers)
+  const routePosition = Math.max(1, route.indexOf(page) + 1)
+  const routeLength = Math.max(routePosition, route.length)
 
   // Restore a draft after mount - reading storage during render would differ
   // from the server's HTML.
@@ -169,6 +177,19 @@ export function FormWizard({ form, consentNotice, title, above }: FormWizardProp
     scrollTo(topRef.current)
   }
 
+  // Google Forms advances when Enter is pressed in a single-line answer. Keep
+  // it to plain text inputs so date/time pickers and choice controls keep
+  // their own keyboard behaviour.
+  const handleAnswerKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+    const target = event.target as HTMLInputElement
+    if (target.tagName !== 'INPUT') return
+    if (!['text', 'email', 'tel', 'number'].includes(target.type)) return
+    event.preventDefault()
+    if (isLast) void handleSubmit()
+    else goNext()
+  }
+
   const handleSubmit = async () => {
     if (!validatePage()) return
     if (!consented) {
@@ -248,25 +269,24 @@ export function FormWizard({ form, consentNotice, title, above }: FormWizardProp
     )
   }
 
-  const progress =
-    steps.length > 1 ? Math.round(((isLast ? steps.length : page + 1) / steps.length) * 100) : 0
+  const progress = steps.length > 1 ? Math.round((routePosition / routeLength) * 100) : 0
   const showStepCard =
     steps.length > 1 || Boolean(step?.stepDescription) || Boolean(step?.stepImage)
 
   return (
-    <div ref={topRef} className="space-y-4">
+    <div ref={topRef} className="space-y-4" onKeyDown={handleAnswerKeyDown}>
       <FormHeader
         title={headerTitle}
         description={page === 0 ? form.description : null}
         headerImage={form.headerImage}
         above={above}
-        showRequiredNote={page === 0 && hasRequired}
+        showRequiredNote={hasRequired}
       />
 
       {form.showProgressBar !== false && steps.length > 1 && (
         <div
           className="flex items-center gap-3 px-1"
-          aria-label={`Page ${page + 1} of ${steps.length}`}
+          aria-label={`Page ${routePosition} of ${routeLength}`}
         >
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
             <div
@@ -275,7 +295,7 @@ export function FormWizard({ form, consentNotice, title, above }: FormWizardProp
             />
           </div>
           <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-            Page {page + 1} of {steps.length}
+            Page {routePosition} of {routeLength}
           </span>
         </div>
       )}
@@ -316,26 +336,32 @@ export function FormWizard({ form, consentNotice, title, above }: FormWizardProp
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {(step?.fields ?? []).map((field) => (
-          <FormQuestion
-            key={field.id ?? field.label}
-            field={field}
-            formSlug={form.slug}
-            value={answers[field.id ?? '']}
-            error={errors[field.id ?? '']}
-            onChange={(v) => setAnswer(field.id ?? '', v)}
-            onUploadingChange={(busy) =>
-              setUploading((prev) => {
-                const copy = new Set(prev)
-                if (busy) copy.add(field.id ?? '')
-                else copy.delete(field.id ?? '')
-                return copy
-              })
-            }
-          />
-        ))}
-      </div>
+      {/* One sheet with divided question rows, the way Google Forms reads. */}
+      {(step?.fields ?? []).length > 0 && (
+        <div className="overflow-hidden rounded-2xl border border-border bg-card">
+          {(step?.fields ?? []).map((field, index) => (
+            <div key={field.id ?? field.label}>
+              {index > 0 && <Separator />}
+              <FormQuestion
+                flat
+                field={field}
+                formSlug={form.slug}
+                value={answers[field.id ?? '']}
+                error={errors[field.id ?? '']}
+                onChange={(v) => setAnswer(field.id ?? '', v)}
+                onUploadingChange={(busy) =>
+                  setUploading((prev) => {
+                    const copy = new Set(prev)
+                    if (busy) copy.add(field.id ?? '')
+                    else copy.delete(field.id ?? '')
+                    return copy
+                  })
+                }
+              />
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Consent sits on the page that submits, next to the button that sends. */}
       {isLast && (
@@ -377,34 +403,38 @@ export function FormWizard({ form, consentNotice, title, above }: FormWizardProp
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3 pt-2">
-        {history.length > 1 && (
-          <Button type="button" variant="outline" onClick={goBack} disabled={submitting}>
-            Back
-          </Button>
-        )}
-        {isLast ? (
-          <Button
+      {/* Google Forms keeps the actions reachable on a long page. Solid card
+          background, no blur, so it reads as part of the panel on both themes. */}
+      <div className="sticky bottom-0 z-10 -mx-4 mt-2 border-t border-border bg-card px-4 py-3 md:-mx-6 md:px-6">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3">
+          {history.length > 1 && (
+            <Button type="button" variant="outline" onClick={goBack} disabled={submitting}>
+              Back
+            </Button>
+          )}
+          {isLast ? (
+            <Button
+              type="button"
+              onClick={handleSubmit}
+              disabled={submitting || busyUploading}
+              className="min-w-28"
+            >
+              {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {submitting ? 'Submitting…' : busyUploading ? 'Uploading…' : 'Submit'}
+            </Button>
+          ) : (
+            <Button type="button" onClick={goNext} disabled={busyUploading} className="min-w-28">
+              {busyUploading ? 'Uploading…' : 'Next'}
+            </Button>
+          )}
+          <button
             type="button"
-            onClick={handleSubmit}
-            disabled={submitting || busyUploading}
-            className="min-w-28"
+            onClick={() => setConfirmClear(true)}
+            className="ml-auto rounded-md px-2 py-1 text-sm text-primary hover:bg-accent/50"
           >
-            {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {submitting ? 'Submitting…' : busyUploading ? 'Uploading…' : 'Submit'}
-          </Button>
-        ) : (
-          <Button type="button" onClick={goNext} disabled={busyUploading} className="min-w-28">
-            {busyUploading ? 'Uploading…' : 'Next'}
-          </Button>
-        )}
-        <button
-          type="button"
-          onClick={() => setConfirmClear(true)}
-          className="ml-auto rounded-md px-2 py-1 text-sm text-primary hover:bg-accent/50"
-        >
-          Clear form
-        </button>
+            Clear form
+          </button>
+        </div>
       </div>
 
       <Dialog open={confirmClear} onOpenChange={setConfirmClear}>

@@ -31,14 +31,26 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  try {
-    const certificates = await dispatchDueCertificates()
-    const sheets = await syncPendingSubmissions()
-    const forms = await forwardPendingSubmissions()
-    return NextResponse.json({ ok: true, certificates, sheets, forms })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    console.error('[Cron] Certificate run failed:', message)
-    return NextResponse.json({ ok: false, error: message }, { status: 500 })
+  // One failing job must not stop the others: a broken Google Sheet must not
+  // hold up certificates that are due for people who are waiting on them.
+  const errors: string[] = []
+  async function run<T>(name: string, job: () => Promise<T>): Promise<T | null> {
+    try {
+      return await job()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      console.error(`[Cron] ${name} failed:`, message)
+      errors.push(`${name}: ${message}`)
+      return null
+    }
   }
+
+  const certificates = await run('certificates', dispatchDueCertificates)
+  const sheets = await run('sheets', syncPendingSubmissions)
+  const forms = await run('forms', forwardPendingSubmissions)
+
+  if (errors.length > 0) {
+    return NextResponse.json({ ok: false, errors, certificates, sheets, forms }, { status: 500 })
+  }
+  return NextResponse.json({ ok: true, certificates, sheets, forms })
 }

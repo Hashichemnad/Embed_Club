@@ -41,13 +41,10 @@ export async function POST(req: NextRequest) {
     overrideAccess: true,
   })
 
-  const templateId = certificate.templateDriveId?.trim()
-  if (!templateId) {
-    return NextResponse.json(
-      { error: 'Add a Google Slides certificate template first.' },
-      { status: 400 },
-    )
-  }
+  // Empty is a valid setup: dispatch lets the Apps Script use its own
+  // DEFAULT_TEMPLATE_ID, so the test panel must be able to exercise that path
+  // instead of demanding a per-form template that was never needed.
+  const templateId = certificate.templateDriveId?.trim() || undefined
 
   const mode = body.mode === 'email' ? 'email' : 'preview'
   if (mode === 'email' && !body.email?.trim()) {

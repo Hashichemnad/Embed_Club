@@ -103,7 +103,22 @@ Embed Club connects over **100+ Members** who share a passion for embedded syste
 
 ## Deployment
 
-This project is optimized for deployment on Vercel or similar platforms.
+This project is deployed to production from
+**[Hashichemnad/Embed_Club](https://github.com/Hashichemnad/Embed_Club)**, while
+**[Embed-Club/embedclub](https://github.com/Embed-Club/embedclub)** is the
+public club repository for cloning and development.
+
+- **Cloning / day-to-day work**: clone from `Embed-Club/embedclub` and work on a
+  feature branch.
+- **Shipping to production**: production updates go to
+  `Hashichemnad/Embed_Club` via a pull request reviewed and merged by the
+  production maintainer. If you cloned from `Embed-Club/embedclub`, add
+  `Hashichemnad/Embed_Club` as a remote before syncing or opening a release PR:
+
+```bash
+git remote add prod https://github.com/Hashichemnad/Embed_Club.git
+git fetch prod
+```
 
 ### Build Process
 

@@ -1,6 +1,7 @@
 'use client'
 
-import { Download, FileSpreadsheet, Printer, RefreshCw } from 'lucide-react'
+import { toast } from '@payloadcms/ui'
+import { Copy, Download, FileSpreadsheet, Printer, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import styles from './formSubmissionsDashboard.module.css'
@@ -384,7 +385,13 @@ function QuestionAnalyticsView({ questions }: { questions: QuestionAnalytics[] }
   )
 }
 
-function PieChart({ question }: { question: QuestionAnalytics }) {
+function PieChart({
+  question,
+  svgRef,
+}: {
+  question: QuestionAnalytics
+  svgRef?: React.RefObject<SVGSVGElement | null>
+}) {
   const options = question.options.filter((option) => option.count > 0)
   const total = options.reduce((sum, option) => sum + option.count, 0)
   if (!total) return <p className={styles.emptyInline}>No chart data for this question.</p>
@@ -405,6 +412,7 @@ function PieChart({ question }: { question: QuestionAnalytics }) {
   return (
     <div className={styles.chartLayout}>
       <svg
+        ref={svgRef}
         className={styles.pieChart}
         viewBox="0 0 100 100"
         role="img"
@@ -428,6 +436,82 @@ function PieChart({ question }: { question: QuestionAnalytics }) {
   )
 }
 
+/** Copy the chart as a pasteable PNG, the way Google Forms' Copy chart works. */
+async function copyChart(svg: SVGSVGElement | null, question: QuestionAnalytics) {
+  if (!svg) return
+  try {
+    const clone = svg.cloneNode(true) as SVGSVGElement
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    // Chart colours come from CSS variables. Resolve them before rasterising,
+    // or the copied image loses every slice colour.
+    const source = Array.from(svg.querySelectorAll('[fill]'))
+    const target = Array.from(clone.querySelectorAll('[fill]'))
+    target.forEach((node, index) => {
+      const original = source[index]
+      if (original) node.setAttribute('fill', getComputedStyle(original).fill)
+    })
+
+    const url = URL.createObjectURL(
+      new Blob([new XMLSerializer().serializeToString(clone)], {
+        type: 'image/svg+xml;charset=utf-8',
+      }),
+    )
+    try {
+      const image = new Image()
+      const png = await new Promise<Blob | null>((resolve) => {
+        image.onload = () => {
+          const canvas = document.createElement('canvas')
+          canvas.width = 512
+          canvas.height = 512
+          canvas.getContext('2d')?.drawImage(image, 0, 0, 512, 512)
+          canvas.toBlob(resolve, 'image/png')
+        }
+        image.onerror = () => resolve(null)
+        image.src = url
+      })
+      if (png && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+        toast.success('Chart copied')
+        return
+      }
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+
+    // Clipboard images are blocked in some browsers; a text summary still
+    // pastes into a document and is better than a failed click.
+    const summary = `${question.label}\n${question.options
+      .map((option) => `${option.label}: ${option.count}`)
+      .join('\n')}`
+    await navigator.clipboard.writeText(summary)
+    toast.success('Chart summary copied')
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : 'Could not copy the chart')
+  }
+}
+
+function ChartCard({ question }: { question: QuestionAnalytics }) {
+  const svgRef = useRef<SVGSVGElement>(null)
+  return (
+    <article className={styles.chartCard}>
+      <div className={styles.chartCardHeader}>
+        <div>
+          <h3>{question.label}</h3>
+          <p className={styles.formMeta}>{question.responses} responses</p>
+        </div>
+        <button
+          className={styles.button}
+          type="button"
+          onClick={() => void copyChart(svgRef.current, question)}
+        >
+          <Copy size={14} /> Copy chart
+        </button>
+      </div>
+      <PieChart question={question} svgRef={svgRef} />
+    </article>
+  )
+}
+
 function PieChartsView({ questions }: { questions: QuestionAnalytics[] }) {
   const chartQuestions = questions.filter((question) =>
     question.options.some((option) => option.count > 0),
@@ -436,10 +520,7 @@ function PieChartsView({ questions }: { questions: QuestionAnalytics[] }) {
   return (
     <div className={styles.chartGrid}>
       {chartQuestions.map((question) => (
-        <article className={styles.chartCard} key={question.id}>
-          <h3>{question.label}</h3>
-          <PieChart question={question} />
-        </article>
+        <ChartCard question={question} key={question.id} />
       ))}
     </div>
   )
@@ -483,7 +564,9 @@ function QuestionResponseReport({ group }: { group: Group }) {
 }
 
 function SubmissionTable({ group }: { group: Group }) {
-  const questions = group.questions.slice(0, 4)
+  // Google's response sheet shows every question. The wrapper scrolls, so a
+  // wide form does not need a hidden subset of columns.
+  const questions = group.questions
   return (
     <div className={styles.tableWrap}>
       <table className={styles.table}>
@@ -601,6 +684,83 @@ function PrintReport({ groups, includeIndex }: { groups: Group[]; includeIndex: 
   )
 }
 
+/**
+ * Google Forms' Individual tab: one submission at a time, every answer and
+ * attachment together, with previous/next through the student list.
+ */
+function IndividualResponse({
+  group,
+  index,
+  onIndex,
+}: {
+  group: Group
+  index: number
+  onIndex: (index: number) => void
+}) {
+  const count = group.submissions.length
+  if (!count) return <p className={styles.empty}>No submissions yet.</p>
+
+  const at = Math.min(Math.max(index, 0), count - 1)
+  const submission = group.submissions[at]
+
+  return (
+    <section className={styles.responseInspector} aria-label={`Response ${at + 1} of ${count}`}>
+      <div className={styles.inspectorHeader}>
+        <div>
+          <h3 className={styles.inspectorTitle}>
+            Response {at + 1} of {count}
+          </h3>
+          <p className={styles.formMeta}>
+            {submission.name || 'Anonymous'} - {submission.email || 'no email'} -{' '}
+            {new Date(submission.createdAt).toLocaleString()}
+          </p>
+        </div>
+        <span className={styles.badge}>{submission.certificateStatus ?? '-'}</span>
+      </div>
+      <div className={styles.responseReport}>
+        {group.questions.map((question) => {
+          const attachments = submission.attachments.filter(
+            (attachment) =>
+              attachment.fieldId === question.id || attachment.label === question.label,
+          )
+          return (
+            <div className={styles.personResponse} key={question.id}>
+              <div className={styles.personIdentity}>
+                <strong>{question.label}</strong>
+                <small>{question.fieldType}</small>
+              </div>
+              <span>{answerText(answerForQuestion(submission, question)) || '-'}</span>
+              {attachments.map((attachment) => (
+                <a href={attachment.url} key={attachment.url}>
+                  {attachment.fileName} - {attachment.url}
+                </a>
+              ))}
+            </div>
+          )
+        })}
+      </div>
+      <div className={styles.buttonGroup}>
+        <button
+          className={styles.button}
+          type="button"
+          disabled={at === 0}
+          onClick={() => onIndex(at - 1)}
+        >
+          Previous
+        </button>
+        <button
+          className={styles.button}
+          type="button"
+          disabled={at === count - 1}
+          onClick={() => onIndex(at + 1)}
+        >
+          Next
+        </button>
+      </div>
+    </section>
+  )
+}
+
 function GroupDetail({
   group,
   onPrint,
@@ -614,7 +774,8 @@ function GroupDetail({
     group.questions[0]?.id ?? null,
   )
   const selectedQuestion = group.questions.find((question) => question.id === selectedQuestionId)
-  const [responseView, setResponseView] = useState<'map' | 'charts'>('map')
+  const [responseView, setResponseView] = useState<'map' | 'charts' | 'individual'>('map')
+  const [responseIndex, setResponseIndex] = useState(0)
   return (
     <div className={styles.detail}>
       <FormPrintDetails group={group} />
@@ -658,6 +819,15 @@ function GroupDetail({
         >
           Pie charts
         </button>
+        <button
+          className={`${styles.tab} ${responseView === 'individual' ? styles.tabActive : ''}`}
+          type="button"
+          role="tab"
+          aria-selected={responseView === 'individual'}
+          onClick={() => setResponseView('individual')}
+        >
+          Individual
+        </button>
       </div>
       {responseView === 'map' ? (
         <>
@@ -670,8 +840,10 @@ function GroupDetail({
             <ResponseInspector group={group} question={selectedQuestion} printMode={printMode} />
           )}
         </>
-      ) : (
+      ) : responseView === 'charts' ? (
         <PieChartsView questions={group.questions} />
+      ) : (
+        <IndividualResponse group={group} index={responseIndex} onIndex={setResponseIndex} />
       )}
       <p className={styles.sectionLabel}>Submitted people</p>
       {group.submissions.length ? (

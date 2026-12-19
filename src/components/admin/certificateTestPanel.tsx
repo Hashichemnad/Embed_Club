@@ -134,8 +134,8 @@ const CertificateTestPanel: UIFieldClientComponent = () => {
             lineHeight: 1.5,
           }}
         >
-          Scan the Google Slides template, fill the values below, then preview the certificate or
-          email a test copy.
+          Scan a per-form template to find its markers, fill the values below, then preview or email
+          a test copy. Leave the template empty to test the site default.
         </p>
       </div>
 
@@ -151,7 +151,7 @@ const CertificateTestPanel: UIFieldClientComponent = () => {
         </button>
         {!templateId && (
           <small style={{ color: 'var(--theme-elevation-500)', fontSize: '12px' }}>
-            Add the Google Slides template above first.
+            Scanning needs a per-form template. Preview and email still work with the site default.
           </small>
         )}
       </div>

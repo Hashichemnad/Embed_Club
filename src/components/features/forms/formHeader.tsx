@@ -32,7 +32,7 @@ export function FormHeader({
   return (
     <header
       className={cn(
-        'overflow-hidden rounded-2xl border border-border border-t-4 border-t-primary bg-card',
+        'overflow-hidden rounded-2xl border border-border border-t-8 border-t-primary bg-card',
         className,
       )}
     >

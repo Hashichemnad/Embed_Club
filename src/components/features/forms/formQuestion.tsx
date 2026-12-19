@@ -32,6 +32,8 @@ interface FormQuestionProps {
   error?: string
   onChange: (value: FormAnswer) => void
   onUploadingChange: (busy: boolean) => void
+  /** Inside the single form sheet: no second card border around the question. */
+  flat?: boolean
 }
 
 /** The line under an input, Google-style: underline only, copper when focused. */
@@ -50,13 +52,16 @@ export function FormQuestion({
   error,
   onChange,
   onUploadingChange,
+  flat = false,
 }: FormQuestionProps) {
   const id = field.id ?? ''
-  const span = field.width === 'half' ? 'md:col-span-1' : 'md:col-span-2'
+  const span = flat ? '' : field.width === 'half' ? 'md:col-span-1' : 'md:col-span-2'
 
   if (field.fieldType === 'sectionText') {
     return (
-      <section className={cn('rounded-2xl border border-border bg-card p-6 md:p-7', span)}>
+      <section
+        className={cn(!flat && 'rounded-2xl border border-border bg-card', 'p-6 md:p-7', span)}
+      >
         <h3 className="text-xl font-extrabold tracking-tight">{field.label}</h3>
         <LinkifiedText
           text={field.helpText}
@@ -68,7 +73,9 @@ export function FormQuestion({
 
   if (field.fieldType === 'image') {
     return (
-      <figure className={cn('rounded-2xl border border-border bg-card p-4 md:p-6', span)}>
+      <figure
+        className={cn(!flat && 'rounded-2xl border border-border bg-card', 'p-4 md:p-6', span)}
+      >
         {field.label && <figcaption className="mb-3 font-semibold">{field.label}</figcaption>}
         <FormImage media={field.displayImage} slot="standalone" />
         <LinkifiedText text={field.helpText} className="mt-3 text-sm text-muted-foreground" />
@@ -79,7 +86,9 @@ export function FormQuestion({
   if (field.fieldType === 'video') {
     const videoId = youTubeId(field.videoUrl ?? '')
     return (
-      <section className={cn('rounded-2xl border border-border bg-card p-4 md:p-6', span)}>
+      <section
+        className={cn(!flat && 'rounded-2xl border border-border bg-card', 'p-4 md:p-6', span)}
+      >
         {field.label && <h3 className="mb-3 font-semibold">{field.label}</h3>}
         {videoId && (
           <div className="aspect-video overflow-hidden rounded-xl bg-muted">
@@ -111,9 +120,10 @@ export function FormQuestion({
       aria-invalid={Boolean(error)}
       data-question={id}
       className={cn(
-        'min-w-0 rounded-2xl border bg-card p-6 transition-colors md:p-7',
+        'min-w-0 p-6 transition-colors md:p-7',
+        !flat && 'rounded-2xl border bg-card',
         'focus-within:border-primary/60',
-        error ? 'border-destructive ring-1 ring-destructive' : 'border-border',
+        error ? 'border-destructive ring-1 ring-destructive' : !flat && 'border-border',
         span,
       )}
     >

@@ -134,6 +134,11 @@ E2E tests boot their own dev server; make sure port 3000 is free. First run:
   "HTML tag" method, without the surrounding markup. Only needed while
   verifying a URL-prefix property; leave it set afterwards so a re-check
   never fails.
+- Forms work without any extra setup: answers are stored in Payload. The optional
+  rate limiting, certificate sender, cron guard and Google Sheets/Drive integrations
+  are documented together in `.env.example` under "forms, certificates and Google
+  integrations". Set only the ones you use - `APPS_SCRIPT_URL` and
+  `APPS_SCRIPT_SECRET` must be set as a pair.
 - `USE_S3_STORAGE` is deliberately NOT tied to NODE_ENV - local production
   builds (`pnpm build:app && pnpm start`) keep using local disk.
 

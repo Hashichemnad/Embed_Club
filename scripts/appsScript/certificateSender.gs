@@ -1,5 +1,5 @@
 /**
- * Embed Club — certificate sender (Google Apps Script)
+ * Embed Club - certificate sender (Google Apps Script)
  * ====================================================
  *
  * Generates a certificate from a Google Slides template and emails it. Runs as
@@ -12,10 +12,10 @@
  * club address with nothing to configure.
  *
  * This file lives in the repo on purpose. It runs on Google's servers, not
- * ours, but it is real infrastructure — keeping it in git means the next
+ * ours, but it is real infrastructure - keeping it in git means the next
  * committee can find it, read it, and change it.
  *
- * The secret and default template id are NOT written in this file — they are
+ * The secret and default template id are NOT written in this file - they are
  * read from Script Properties (Apps Script's equivalent of environment
  * variables). This file gets committed to a public-ish repo; a secret typed
  * directly into it would sit in git history forever, readable by anyone the
@@ -34,7 +34,7 @@
  *
  * 3. Project Settings (gear icon, left sidebar) → Script Properties →
  *    Add script property, twice:
- *      SHARED_SECRET        any long random string — this is the shared
+ *      SHARED_SECRET        any long random string - this is the shared
  *                            secret, generate one yourself, don't reuse an
  *                            example
  *      DEFAULT_TEMPLATE_ID   the Slides file id from step 1
@@ -57,8 +57,8 @@
  *    sends until that is granted.
  *
  *
- * The website decides *when* to send — immediately on submit, or once the
- * form's scheduled time passes — and tracks who has received one. This script
+ * The website decides *when* to send - immediately on submit, or once the
+ * form's scheduled time passes - and tracks who has received one. This script
  * only does the work it is asked to do for whichever recipient it is given.
  */
 
@@ -87,7 +87,7 @@ function doPost(e) {
     }
 
     // certificateName / emailName arrive already case-formed by the site
-    // (forms.certificateNameCase / certificateEmailNameCase) — this script
+    // (forms.certificateNameCase / certificateEmailNameCase) - this script
     // never decides casing, it just places whichever strings it is given.
     var mode = body.mode || 'email'
     var certificateName = (body.certificateName || '').trim()
@@ -117,7 +117,7 @@ function doPost(e) {
     // emailSubject/emailBody arrive fully resolved ({{name}}/{{event}} already
     // filled in) when the form has a custom message; otherwise fall back to
     // the plain default here.
-    var subject = body.emailSubject || 'Your certificate — ' + formTitle
+    var subject = body.emailSubject || 'Your certificate - ' + formTitle
     var textBody = body.emailBody || certificateBody(emailName, formTitle)
     var htmlBody = body.emailBody ? textBody.replace(/\n/g, '<br>') : certificateHtml(emailName, formTitle)
 
@@ -138,7 +138,7 @@ function doPost(e) {
  * name, export as PDF, bin the copy.
  *
  * Working on a copy rather than the template itself is what makes concurrent
- * sends safe — two people submitting at once would otherwise overwrite each
+ * sends safe - two people submitting at once would otherwise overwrite each
  * other's name in the same deck.
  */
 function buildCertificate(templateId, certificateName, formTitle, placeholders) {
@@ -179,7 +179,7 @@ function buildCertificate(templateId, certificateName, formTitle, placeholders) 
 /**
  * Blank out any {{marker}} nothing filled in.
  *
- * Left alone they print literally — "{{Place}}" across fifty certificates —
+ * Left alone they print literally - "{{Place}}" across fifty certificates -
  * which is worse than an empty space. `replaceAllText` matches literal text
  * only (no regex, unlike Docs), so the markers have to be found by reading the
  * deck first and then replaced one by one.
@@ -209,7 +209,7 @@ function clearLeftoverMarkers(deck) {
 /** Default plain-text body, used only when a form has no custom message. */
 function certificateBody(emailName, formTitle) {
   return (
-    'Hi ' + emailName + ',\n\nYour certificate for ' + formTitle + ' is attached.\n\n— Embed Club'
+    'Hi ' + emailName + ',\n\nYour certificate for ' + formTitle + ' is attached.\n\n- Embed Club'
   )
 }
 
@@ -220,14 +220,14 @@ function certificateHtml(emailName, formTitle) {
     emailName +
     ',</p><p>Your certificate for <strong>' +
     formTitle +
-    '</strong> is attached.</p><p>— Embed Club</p>'
+    '</strong> is attached.</p><p>- Embed Club</p>'
   )
 }
 
 /**
  * Handy for checking the deployment is alive without sending anything.
  * Visit the /exec URL in a browser. Reports whether each property is SET, not
- * its value — this response is not a secret-safe place.
+ * its value - this response is not a secret-safe place.
  */
 function doGet() {
   var props = scriptProps()

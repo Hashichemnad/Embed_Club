@@ -2,6 +2,7 @@
 
 import { dispatchCertificatesForForm } from '@/lib/certificateDispatch'
 import { certificateForForm } from '@/lib/certificateLinks'
+import { certificateFieldsOnSave } from '@/lib/certificateStatus'
 import {
   EMAIL_RE,
   type FormAnswers,
@@ -17,6 +18,7 @@ import { forwardPendingSubmissions } from '@/lib/googleForms'
 import { syncPendingSubmissions } from '@/lib/googleSheets'
 import { isRateLimited } from '@/lib/rateLimit'
 import { USN_FORMAT_HINT, isValidUsn, normalizeUsn } from '@/lib/usn'
+import type { FormSubmission } from '@/payload/payload-types'
 import config from '@/payload/payload.config'
 import { headers } from 'next/headers'
 import { after } from 'next/server'
@@ -225,8 +227,10 @@ export async function submitForm(
     const immediate = issuesCertificate && certificate?.delivery !== 'scheduled'
 
     // One response per email per form. A second submission replaces the first
-    // rather than creating a duplicate, so nobody gets two certificates.
-    let existingId: number | null = null
+    // rather than creating a duplicate, so nobody gets two certificates. The
+    // whole existing row is needed, not just its id: a certificate already sent
+    // must stay sent when the answers are corrected.
+    let existing: FormSubmission | null = null
     if (submitterEmail) {
       const dupes = await payload.find({
         collection: 'form-submissions',
@@ -237,7 +241,7 @@ export async function submitForm(
         depth: 0,
         overrideAccess: true,
       })
-      existingId = dupes.docs[0]?.id ?? null
+      existing = (dupes.docs[0] as FormSubmission | undefined) ?? null
     }
 
     const data = {
@@ -250,7 +254,8 @@ export async function submitForm(
       // Stamped from the server clock. A resubmission re-stamps, because the
       // consent that counts is the one covering the answers now on file.
       consentAcceptedAt: new Date().toISOString(),
-      certificateStatus: issuesCertificate ? ('pending' as const) : ('notApplicable' as const),
+      // A resubmission must not re-queue a certificate that was already sent.
+      ...certificateFieldsOnSave(existing?.certificateStatus, issuesCertificate),
       // Queued only when this form forwards; otherwise the row is settled from
       // the start so the cron never picks it up.
       googleForwardStatus: form.googleFormUrl?.trim()
@@ -258,29 +263,27 @@ export async function submitForm(
         : ('notApplicable' as const),
     }
 
-    if (existingId) {
-      await payload.update({
-        collection: 'form-submissions',
-        id: existingId,
-        overrideAccess: true,
-        // Clearing the sync stamp puts the corrected answers back in the sheet
-        // queue. The sync upserts on Submission ID, so this rewrites their
-        // existing row rather than adding a second one. The Google Forms copy
-        // is re-queued for the same reason - it cannot be edited once sent.
-        data: {
-          ...data,
-          sheetSyncedAt: null,
-          googleForwardError: null,
-          googleForwardedAt: null,
-        },
-      })
-    } else {
-      await payload.create({
-        collection: 'form-submissions',
-        overrideAccess: true,
-        data,
-      })
-    }
+    const saved = existing
+      ? await payload.update({
+          collection: 'form-submissions',
+          id: existing.id,
+          overrideAccess: true,
+          // Clearing the sync stamp puts the corrected answers back in the sheet
+          // queue. The sync upserts on Submission ID, so this rewrites their
+          // existing row rather than adding a second one. The Google Forms copy
+          // is re-queued for the same reason - it cannot be edited once sent.
+          data: {
+            ...data,
+            sheetSyncedAt: null,
+            googleForwardError: null,
+            googleForwardedAt: null,
+          },
+        })
+      : await payload.create({
+          collection: 'form-submissions',
+          overrideAccess: true,
+          data,
+        })
 
     // Mirror to the form's Google Sheet once the response is on its way back,
     // so the sheet shows it within seconds instead of at the next cron run -
@@ -309,12 +312,14 @@ export async function submitForm(
     }
 
     // Email the certificate *after* the response is sent, so a slow or broken
-    // SMTP hop never makes the student wait and never costs them their
-    // submission. Anything that fails here stays `pending` and the cron retries.
+    // mail hop never makes the student wait and never costs them their
+    // submission. Only this response is sent here: a backlog is the cron's job,
+    // so one submission cannot trigger a batch of emails to everybody else.
+    // Anything that fails here stays `pending` and the cron retries.
     if (immediate && submitterEmail) {
       after(async () => {
         try {
-          await dispatchCertificatesForForm(form)
+          await dispatchCertificatesForForm(form, saved.id)
         } catch (err) {
           console.error('[Forms] Immediate certificate dispatch failed:', err)
         }
@@ -324,7 +329,7 @@ export async function submitForm(
     return {
       success: true,
       message: form.confirmationMessage || 'Your response has been recorded. Thank you!',
-      // Immediate delivery also lets them download it there and then.
+      // Tells the wizard to mention the email that is on its way.
       certificate: immediate && submitterName ? { name: submitterName } : undefined,
     }
   } catch (error) {

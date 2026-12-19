@@ -20,7 +20,9 @@ export interface ParsedField {
     | 'select'
     | 'radio'
     | 'checkbox'
+    | 'linearScale'
     | 'date'
+    | 'time'
     | 'imageUpload'
   required: boolean
   role: 'none' | 'name' | 'email' | 'usn'
@@ -28,6 +30,10 @@ export interface ParsedField {
   helpText?: string
   placeholder?: string
   options?: ParsedOption[]
+  scaleMin?: number
+  scaleMax?: number
+  scaleMinLabel?: string
+  scaleMaxLabel?: string
 }
 
 export interface ParsedStep {
@@ -74,8 +80,11 @@ export function parseGoogleFormHtml(html: string): ParsedGoogleForm {
 
   const formData = rawData[1] as unknown[]
 
+  // In FB_PUBLIC_LOAD_DATA_[1], index 8 is the title and index 0 is the form
+  // description. Index 1 is the *items array*: stringifying it produced a
+  // comma-joined list of question titles in the description field.
   const title = String(formData[8] || formData[0] || 'Imported Google Form').trim()
-  const description = String(formData[1] || '').trim()
+  const description = typeof formData[0] === 'string' ? formData[0].trim() : ''
 
   const items = (Array.isArray(formData[1]) ? formData[1] : []) as unknown[]
   const steps: ParsedStep[] = []
@@ -176,26 +185,54 @@ export function parseGoogleFormHtml(html: string): ParsedGoogleForm {
         field.options = parseOptions(optionsRaw)
         break
 
-      case 5: // Linear Scale (1 to 5, etc.) -> Convert to Radio to ensure full compatibility
-        field.fieldType = 'radio'
-        field.options = [
-          { option: '1' },
-          { option: '2' },
-          { option: '3' },
-          { option: '4' },
-          { option: '5' },
-        ]
+      case 5: {
+        // Linear Scale (1 to 5, etc.) - keeps the real range and end labels
+        // Keep the scale's real range and end labels instead of hardcoding 1-5.
+        // questionDetails[1] carries the values, [3] the two end labels.
+        const values = parseOptions(optionsRaw)
+          .map((o) => Number(o.option))
+          .filter((n) => Number.isFinite(n))
+        const low = values[0]
+        const high = values[values.length - 1]
+        const consecutive = values.every((n, i) => n === low + i)
+        const supported =
+          values.length >= 2 && consecutive && (low === 0 || low === 1) && high >= 2 && high <= 10
+
+        if (supported) {
+          field.fieldType = 'linearScale'
+          field.width = 'full'
+          field.scaleMin = low
+          field.scaleMax = high
+          const endLabels = Array.isArray(questionDetails[3]) ? questionDetails[3] : []
+          const minLabel = String(endLabels[0] ?? '').trim()
+          const maxLabel = String(endLabels[1] ?? '').trim()
+          if (minLabel) field.scaleMinLabel = minLabel
+          if (maxLabel) field.scaleMaxLabel = maxLabel
+        } else {
+          // An unusual range (e.g. 2 to 7) is kept as choices so no value is lost.
+          field.fieldType = 'radio'
+          field.options =
+            values.length >= 2
+              ? values.map((n) => ({ option: String(n) }))
+              : [
+                  { option: '1' },
+                  { option: '2' },
+                  { option: '3' },
+                  { option: '4' },
+                  { option: '5' },
+                ]
+        }
         break
+      }
 
       case 9: // Date
         field.fieldType = 'date'
         field.width = 'half'
         break
 
-      case 10: // Time -> Map to Short Text with placeholder
-        field.fieldType = 'text'
+      case 10: // Time - the form has a native time input, so use it
+        field.fieldType = 'time'
         field.width = 'half'
-        field.placeholder = 'HH:MM (e.g. 10:30 AM)'
         break
 
       case 13: // File Upload

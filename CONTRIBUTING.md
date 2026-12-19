@@ -61,6 +61,20 @@ Open a pull request against `main` saying what changed and why. Never push
 straight to `main`: it auto-deploys and runs migrations against the production
 database.
 
+### Repositories and remotes
+
+- **Club repo (`Embed-Club/embedclub`)**: public organization repo where anyone
+  can clone, branch, and open PRs.
+- **Production repo (`Hashichemnad/Embed_Club`)**: live website deploys from
+  here. Maintainers sync tested changes from `Embed-Club/embedclub` into
+  `Hashichemnad/Embed_Club` via pull requests. If you cloned from
+  `Embed-Club/embedclub` and need to sync with production, add it as a remote:
+
+```bash
+git remote add prod https://github.com/Hashichemnad/Embed_Club.git
+git fetch prod
+```
+
 Branch prefixes in use: `feat/`, `fix/`, `docs/`, `chore/`.
 
 Write commit messages that say what changed and why it needed changing. "fix

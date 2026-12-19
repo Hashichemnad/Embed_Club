@@ -119,6 +119,36 @@ Schema is migration-managed. The workflow is in SETUP.md §4. Two cautions:
 
 ## Change history
 
+### Unreleased - Forms and certificates hardening
+
+- A resubmission no longer re-queues a certificate that was already sent. The
+  status decision is a small tested helper (`lib/certificateStatus.ts`), so the
+  dedupe promise in the section below is actually true.
+- Immediate delivery emails only the response just submitted; the backlog stays
+  with the cron, so one student cannot trigger a batch of emails.
+- The certificate test panel can test the site's default Slides template, which
+  is what dispatch uses when a form has no template of its own.
+- The cron isolates certificates, Sheets and Google Forms, so a broken Sheet no
+  longer stops certificates that are due.
+- The form wizard keeps Back/Next/Submit reachable on long forms, shows the
+  required note on every page, counts progress along the branch taken, and
+  advances on Enter from a single-line answer as Google Forms does.
+- The Google Forms importer reads the description from the form metadata
+  (it was stringifying the items array), keeps a linear scale's real range and
+  end labels, and maps time questions to the native time input.
+- The responses dashboard has an Individual tab: one submission at a time with
+  every answer and attachment, with previous/next. The table now shows all
+  question columns instead of only the first four.
+- The responses dashboard reads more like Google's Responses tab: one summary
+  sheet of question rows instead of a grid of small cards, pill tabs, rounded
+  surfaces and no kicker label. The form itself uses one divided sheet for its
+  questions, with the shadcn `Separator`, and a thicker theme-coloured header.
+- Pie chart cards show the response count and a Copy chart button that puts a
+  PNG on the clipboard, with a text summary fallback where image clipboard
+  support is missing.
+- Every optional forms/certificates environment variable is documented in
+  `.env.example`.
+
 ### 2026-11 - Embed Days: Embedthon and Embers '26
 
 Two event pages and a chooser, built for the 24-25 November 2026 events.
@@ -141,11 +171,9 @@ Two event pages and a chooser, built for the 24-25 November 2026 events.
   scroll and left a seam. Wheel scrolling is eased by Lenis (`useGentleScroll.ts`,
   event pages only, off under reduced motion, touch stays native). `lenis` is a
   new dependency, about 3 kB, justified by the whole scrubbed-section feel.
-- The home page opens with an announcement modal (`features/home/eventAnnouncement.tsx`,
-  hardcoded for now, to move into Payload) with a button to `/embers`, and a "special
-  thanks to our alumni" drop box (`common/specialThanks.tsx`). The Embers footer thanks
-  the same alumni. Embers '26 is also an Events entry, created by
-  `scripts/seedEmbersEvent.ts`; its description links to `/embers`.
+- The Embers footer thanks the alumni listed in `common/specialThanks.tsx`. Embers
+  '26 is also an Events entry, created by `scripts/seedEmbersEvent.ts`; its
+  description links to `/embers`.
 - **Owner decision, 2026-11-19:** the event copy (dates, schedule, syllabus,
   tracks) lives in JSX under `components/features/embedthon/`, not in Payload.
   This knowingly departs from AGENTS.md §3 so the event pages can stay a
